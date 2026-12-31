@@ -17,7 +17,8 @@ public abstract class PostgresIntegrationTestBase {
             POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
                     .withDatabaseName("brasil57_test")
                     .withUsername("brasil57_test")
-                    .withPassword("disposable-local-test-only");
+                    .withPassword("disposable-local-test-only")
+                    .withCommand("postgres", "-c", "max_connections=300");
             POSTGRES.start();
         } else {
             POSTGRES = null;
@@ -42,6 +43,8 @@ public abstract class PostgresIntegrationTestBase {
                             + ";Username=" + POSTGRES.getUsername()
                             + ";Password=" + POSTGRES.getPassword());
         }
+        registry.add("brasil57.db.pool-max", () -> "5");
+        registry.add("brasil57.db.replica-pool-max", () -> "2");
     }
 
     @BeforeEach

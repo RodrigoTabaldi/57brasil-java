@@ -20,7 +20,7 @@ jobs:
       - run: docker compose --env-file .env.production.example -f compose.production.yaml config --quiet
       - run: docker compose --env-file .env.production.example -f compose.vps.yaml config --quiet
       - run: chmod +x backend/mvnw
-      - run: ./mvnw -B test
+      - run: ./mvnw -B -ntp test
         working-directory: backend
 
   storefront:

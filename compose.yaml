@@ -1,0 +1,149 @@
+﻿services:
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.api
+    command: ["--migrate"]
+    environment:
+      ConnectionStrings__Default: Host=db;Database=brasil57;Username=brasil57;Password=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env};Maximum Pool Size=${DB_MIGRATION_POOL_MAX:-2}
+      BootstrapAdmin__Email: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BootstrapAdmin__Password: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+  proxy:
+    image: caddy:2-alpine
+    ports:
+      - "3000:80"
+    volumes:
+      - ./infrastructure/caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - storefront
+      - api-1
+      - api-2
+  storefront:
+    build: ./apps/storefront
+    environment:
+      API_INTERNAL_URL: http://proxy
+  api-1: &api
+    build: &api-build
+      context: ./backend
+      dockerfile: Dockerfile.api
+    ports:
+      - "127.0.0.1:${API_LOCAL_PORT:-5250}:8080"
+    environment:
+      SERVER_PORT: "8080"
+      ASPNETCORE_ENVIRONMENT: Development
+      Admin__LocalWithoutMfa: "true"
+      Shipping__Token: ${SHIPPING_TOKEN:-}
+      Shipping__OriginCep: ${SHIPPING_ORIGIN_CEP:-}
+      Shipping__UserAgent: ${SHIPPING_USER_AGENT:-}
+      Shipping__Environment: ${SHIPPING_ENVIRONMENT:-sandbox}
+      BootstrapAdmin__Email: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BootstrapAdmin__Password: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      ConnectionStrings__Default: Host=db;Database=brasil57;Username=brasil57;Password=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env};Maximum Pool Size=${DB_API_POOL_MAX:-20}
+      ConnectionStrings__CatalogReplica: Host=db-replica;Database=brasil57;Username=brasil57;Password=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env};Maximum Pool Size=${DB_REPLICA_POOL_MAX:-10};Timeout=2
+      Redis__Host: redis
+      Redis__Password: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Password: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+      Payment__EnableWebhook: ${PAYMENT_WEBHOOK_ENABLED:-false}
+      Payment__AccessToken: ${MERCADO_PAGO_ACCESS_TOKEN:-}
+      Payment__WebhookSecret: ${MERCADO_PAGO_WEBHOOK_SECRET:-}
+      Payment__SiteUrl: ${PUBLIC_SITE_URL:-}
+      Storefront__Url: ${PUBLIC_SITE_URL:-}
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__From: ${SMTP_FROM:-}
+      Smtp__User: ${SMTP_USER:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    mem_limit: 512m
+    cpus: 1.0
+    stop_grace_period: 30s
+  api-2:
+    <<: *api
+    build: *api-build
+    ports: []
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    environment:
+      ConnectionStrings__Default: Host=db;Database=brasil57;Username=brasil57;Password=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env};Maximum Pool Size=${DB_WORKER_POOL_MAX:-5}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Password: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+      Payment__EnableWebhook: ${PAYMENT_WEBHOOK_ENABLED:-false}
+      Payment__AccessToken: ${MERCADO_PAGO_ACCESS_TOKEN:-}
+      Payment__WebhookSecret: ${MERCADO_PAGO_WEBHOOK_SECRET:-}
+      Payment__SiteUrl: ${PUBLIC_SITE_URL:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    mem_limit: 256m
+    cpus: 0.5
+    stop_grace_period: 30s
+  db:
+    image: postgres:17-alpine
+    command: ["postgres", "-c", "wal_level=replica", "-c", "max_wal_senders=5"]
+    environment:
+      POSTGRES_DB: brasil57
+      POSTGRES_USER: brasil57
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/01-replication.sh:/docker-entrypoint-initdb.d/01-replication.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brasil57 -d brasil57"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  db-replica:
+    image: postgres:17-alpine
+    user: postgres
+    entrypoint: ["/bin/sh", "/replica.sh"]
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - postgres_replica_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/replica.sh:/replica.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U replicator -d postgres && psql -h localhost -U replicator -d postgres -tAc 'SELECT pg_is_in_recovery()' | grep -q t"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    environment:
+      REDISCLI_AUTH: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: brasil57
+      RABBITMQ_DEFAULT_PASS: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "su-exec", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 20s
+      retries: 10
+      start_period: 60s
+volumes:
+  postgres_data:
+  postgres_replica_data:
+  rabbitmq_data:

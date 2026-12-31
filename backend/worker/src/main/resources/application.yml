@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: brasil57-worker
+  main:
+    web-application-type: none
+    allow-bean-definition-overriding: true
+  threads:
+    virtual:
+      enabled: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+    properties:
+      hibernate:
+        globally_quoted_identifiers: true
+  flyway:
+    enabled: false
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration
+      - org.springframework.boot.autoconfigure.web.servlet.ServletWebServerFactoryAutoConfiguration
+
+brasil57:
+  db:
+    default: ${ConnectionStrings__Default:${BRASIL57_DB_DEFAULT:}}
+    pool-max: ${DB_WORKER_POOL_MAX:5}
+  rabbitmq:
+    host: ${RabbitMq__Host:${RABBITMQ_HOST:}}
+    port: ${RabbitMq__Port:${RABBITMQ_PORT:5672}}
+    password: ${RabbitMq__Password:${RABBITMQ_PASSWORD:}}
+  payment:
+    enable-webhook: ${Payment__EnableWebhook:${PAYMENT_WEBHOOK_ENABLED:false}}
+    access-token: ${Payment__AccessToken:${MERCADO_PAGO_ACCESS_TOKEN:}}
+    webhook-secret: ${Payment__WebhookSecret:${MERCADO_PAGO_WEBHOOK_SECRET:}}
+    site-url: ${Payment__SiteUrl:${PUBLIC_SITE_URL:}}
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN

@@ -1,0 +1,22 @@
+language: "pt-BR"
+
+reviews:
+  profile: "assertive"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!apps/storefront/public/products/**"
+    - "!backend/api/src/main/resources/catalog-products.json"
+    - "!backend/api/src/main/resources/catalog-drafts.json"
+    - "!scripts/image-audit-report.json"
+    - "!apps/storefront/package-lock.json"
+    - "!backend/infrastructure/src/main/resources/db/migration/**"
+
+chat:
+  auto_reply: true

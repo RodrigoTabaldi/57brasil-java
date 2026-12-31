@@ -1,0 +1,22 @@
+FROM maven:3.9.9-eclipse-temurin-21-alpine AS build
+WORKDIR /src
+COPY pom.xml .
+COPY domain/pom.xml domain/pom.xml
+COPY application/pom.xml application/pom.xml
+COPY infrastructure/pom.xml infrastructure/pom.xml
+COPY api/pom.xml api/pom.xml
+COPY worker/pom.xml worker/pom.xml
+RUN mvn -B -pl worker -am dependency:go-offline
+COPY domain/src domain/src
+COPY application/src application/src
+COPY infrastructure/src infrastructure/src
+COPY worker/src worker/src
+RUN mvn -B -pl worker -am package -DskipTests
+
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+RUN addgroup -S brasil57 && adduser -S brasil57 -G brasil57
+COPY --from=build /src/worker/target/brasil57-worker-*.jar /app/worker.jar
+USER brasil57
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=60.0 -XX:+UseSerialGC -Djava.security.egd=file:/dev/./urandom"
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/worker.jar \"$@\"", "--"]

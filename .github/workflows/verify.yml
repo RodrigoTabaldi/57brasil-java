@@ -1,0 +1,71 @@
+name: Verify
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: docker compose --env-file .env.production.example -f compose.production.yaml config --quiet
+      - run: docker compose --env-file .env.production.example -f compose.vps.yaml config --quiet
+      - run: chmod +x backend/mvnw
+      - run: ./mvnw -B test
+        working-directory: backend
+
+  storefront:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/storefront
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/storefront/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f backend/Dockerfile.api -t brasil57-api:ci backend
+      - run: docker build -f backend/Dockerfile.worker -t brasil57-worker:ci backend
+      - run: docker build -f apps/storefront/Dockerfile -t brasil57-storefront:ci apps/storefront
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, storefront, docker]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: production-vps
+      cancel-in-progress: false
+    steps:
+      - name: Deploy verified commit
+        env:
+          DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          DEPLOY_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+          DEPLOY_SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          test -n "$DEPLOY_KEY" && test -n "$DEPLOY_HOST_KEY"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "${{ vars.VPS_USER || 'root' }}@${{ secrets.VPS_HOST || '89.117.145.23' }}" "$DEPLOY_SHA"

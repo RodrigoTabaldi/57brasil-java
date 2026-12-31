@@ -1,0 +1,117 @@
+server:
+  port: ${SERVER_PORT:8080}
+  forward-headers-strategy: native
+  tomcat:
+    max-swallow-size: 64KB
+    max-http-form-post-size: 64KB
+
+spring:
+  application:
+    name: brasil57-api
+  threads:
+    virtual:
+      enabled: true
+  main:
+    allow-bean-definition-overriding: true
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: false
+    serialization:
+      write-dates-as-timestamps: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+    properties:
+      hibernate:
+        globally_quoted_identifiers: true
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+  flyway:
+    enabled: ${BRASIL57_FLYWAY_ENABLED:false}
+    baseline-on-migrate: true
+    baseline-version: "0"
+    locations: classpath:db/migration
+  session:
+    store-type: none
+  data:
+    redis:
+      host: ${Redis__Host:${REDIS_HOST:}}
+      port: ${Redis__Port:${REDIS_PORT:6379}}
+      password: ${Redis__Password:${REDIS_PASSWORD:}}
+      timeout: 1s
+      connect-timeout: 1s
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.session.SessionAutoConfiguration
+      - org.springframework.boot.autoconfigure.mail.MailSenderAutoConfiguration
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+brasil57:
+  environment: ${ASPNETCORE_ENVIRONMENT:${BRASIL57_ENVIRONMENT:Production}}
+  db:
+    default: ${ConnectionStrings__Default:${BRASIL57_DB_DEFAULT:}}
+    catalog-replica: ${ConnectionStrings__CatalogReplica:${BRASIL57_DB_REPLICA:}}
+    pool-max: ${DB_API_POOL_MAX:20}
+    replica-pool-max: ${DB_REPLICA_POOL_MAX:10}
+  redis:
+    host: ${Redis__Host:${REDIS_HOST:}}
+    port: ${Redis__Port:${REDIS_PORT:6379}}
+    password: ${Redis__Password:${REDIS_PASSWORD:}}
+  rabbitmq:
+    host: ${RabbitMq__Host:${RABBITMQ_HOST:}}
+    port: ${RabbitMq__Port:${RABBITMQ_PORT:5672}}
+    password: ${RabbitMq__Password:${RABBITMQ_PASSWORD:}}
+  admin:
+    owner-email: ${Admin__OwnerEmail:rodrigotabaldi01@gmail.com}
+    local-without-mfa: ${Admin__LocalWithoutMfa:false}
+  bootstrap-admin:
+    email: ${BootstrapAdmin__Email:${BOOTSTRAP_ADMIN_EMAIL:}}
+    password: ${BootstrapAdmin__Password:${BOOTSTRAP_ADMIN_PASSWORD:}}
+  shipping:
+    token: ${Shipping__Token:${SHIPPING_TOKEN:}}
+    origin-cep: ${Shipping__OriginCep:${SHIPPING_ORIGIN_CEP:}}
+    user-agent: ${Shipping__UserAgent:${SHIPPING_USER_AGENT:}}
+    environment: ${Shipping__Environment:${SHIPPING_ENVIRONMENT:}}
+  payment:
+    enable-webhook: ${Payment__EnableWebhook:${PAYMENT_WEBHOOK_ENABLED:false}}
+    access-token: ${Payment__AccessToken:${MERCADO_PAGO_ACCESS_TOKEN:}}
+    webhook-secret: ${Payment__WebhookSecret:${MERCADO_PAGO_WEBHOOK_SECRET:}}
+    site-url: ${Payment__SiteUrl:${PUBLIC_SITE_URL:}}
+    gateway: ${Payment__Gateway:}
+  storefront:
+    url: ${Storefront__Url:${PUBLIC_SITE_URL:}}
+  smtp:
+    host: ${Smtp__Host:${SMTP_HOST:}}
+    port: ${Smtp__Port:${SMTP_PORT:587}}
+    from: ${Smtp__From:${SMTP_FROM:}}
+    user: ${Smtp__User:${SMTP_USER:}}
+    password: ${Smtp__Password:${SMTP_PASSWORD:}}
+    enable-ssl: ${Smtp__EnableSsl:true}
+  internal-requests:
+    token: ${InternalRequests__Token:${INTERNAL_API_TOKEN:}}
+    permit-limit: ${InternalRequests__PermitLimit:${INTERNAL_API_PERMIT_LIMIT:1200}}
+  security:
+    token-secret: ${BRASIL57_TOKEN_SECRET:${INTERNAL_API_TOKEN:brasil57-default-dev-token-secret-change-in-prod}}
+
+catalog:
+  replica-max-lag-seconds: ${Catalog__ReplicaMaxLagSeconds:30}
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN
+    org.flywaydb: INFO

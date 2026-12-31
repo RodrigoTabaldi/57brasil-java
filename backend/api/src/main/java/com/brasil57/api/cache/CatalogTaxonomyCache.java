@@ -7,6 +7,8 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
@@ -28,6 +30,8 @@ public class CatalogTaxonomyCache {
     public static final String DISCOVERY_MAKES_KEY = "catalog:discovery-makes:v1";
     public static final String PRODUCT_FACETS_ALL_KEY = "catalog:product-facets:v1:all";
 
+    static final int MAX_MEMORY_ENTRIES = 500;
+    private static final int EVICTION_BATCH_SIZE = 50;
     private static final Duration DEFAULT_TTL = Duration.ofSeconds(60);
     private static final ReentrantLock[] LOCK_STRIPES = new ReentrantLock[256];
     static {
@@ -36,11 +40,16 @@ public class CatalogTaxonomyCache {
         }
     }
 
-    private record MemoryEntry(String json, long expiresAtNanos) {}
+    private record MemoryEntry(String json, long expiresAtNanos) {
+        boolean isExpired(long nowNanos) {
+            return expiresAtNanos - nowNanos <= 0;
+        }
+    }
 
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
     private final ConcurrentHashMap<String, MemoryEntry> memoryFallback = new ConcurrentHashMap<>();
+    private final ReentrantLock memoryEvictionLock = new ReentrantLock();
 
     public CatalogTaxonomyCache(@Nullable StringRedisTemplate redisTemplate, ObjectMapper objectMapper) {
         this.redisTemplate = redisTemplate;
@@ -107,15 +116,15 @@ public class CatalogTaxonomyCache {
         if (redisTemplate == null) {
             MemoryEntry entry = memoryFallback.get(key);
             if (entry != null) {
-                if (entry.expiresAtNanos() - System.nanoTime() > 0) {
+                if (!entry.isExpired(System.nanoTime())) {
                     try {
                         T val = objectMapper.readValue(entry.json(), typeRef);
                         if (val != null) return new ReadResult<>(true, val, true);
                     } catch (Exception ignored) {
-                        memoryFallback.remove(key);
+                        memoryFallback.remove(key, entry);
                     }
                 } else {
-                    memoryFallback.remove(key);
+                    memoryFallback.remove(key, entry);
                 }
             }
             return new ReadResult<>(false, null, true);
@@ -134,18 +143,61 @@ public class CatalogTaxonomyCache {
     }
 
     private <T> void tryWrite(String key, T value, Duration ttl) {
+        if (!ttl.isPositive()) {
+            return;
+        }
         try {
             String json = objectMapper.writeValueAsString(value);
             if (redisTemplate == null) {
-                if (memoryFallback.size() > 2000) {
-                    memoryFallback.clear();
-                }
-                memoryFallback.put(key, new MemoryEntry(json, System.nanoTime() + ttl.toNanos()));
+                writeMemoryFallback(key, json, ttl);
                 return;
             }
             redisTemplate.opsForValue().set(key, json, ttl);
         } catch (Exception ex) {
             log.warn("Não foi possível preencher cache de catálogo: {}", ex.getMessage());
         }
+    }
+
+    private void writeMemoryFallback(String key, String json, Duration ttl) {
+        long now = System.nanoTime();
+        MemoryEntry entry = new MemoryEntry(json, now + ttl.toNanos());
+        if (memoryFallback.containsKey(key) || memoryFallback.size() < MAX_MEMORY_ENTRIES) {
+            memoryFallback.put(key, entry);
+            return;
+        }
+        memoryEvictionLock.lock();
+        try {
+            if (!memoryFallback.containsKey(key) && memoryFallback.size() >= MAX_MEMORY_ENTRIES) {
+                evictExpiredAndExcess(now);
+            }
+            memoryFallback.put(key, entry);
+        } finally {
+            memoryEvictionLock.unlock();
+        }
+    }
+
+    private void evictExpiredAndExcess(long now) {
+        memoryFallback.entrySet().removeIf(e -> e.getValue().isExpired(now));
+        int currentSize = memoryFallback.size();
+        if (currentSize < MAX_MEMORY_ENTRIES) {
+            return;
+        }
+        int toEvict = Math.min(currentSize, (currentSize - MAX_MEMORY_ENTRIES) + EVICTION_BATCH_SIZE);
+        PriorityQueue<Map.Entry<String, MemoryEntry>> oldest = new PriorityQueue<>(
+                toEvict + 1,
+                (a, b) -> Long.compare(b.getValue().expiresAtNanos(), a.getValue().expiresAtNanos()));
+        for (Map.Entry<String, MemoryEntry> candidate : memoryFallback.entrySet()) {
+            oldest.offer(candidate);
+            if (oldest.size() > toEvict) {
+                oldest.poll();
+            }
+        }
+        for (Map.Entry<String, MemoryEntry> victim : oldest) {
+            memoryFallback.remove(victim.getKey(), victim.getValue());
+        }
+    }
+
+    int memoryFallbackSize() {
+        return memoryFallback.size();
     }
 }

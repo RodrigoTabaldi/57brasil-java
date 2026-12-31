@@ -13,6 +13,9 @@ public interface StoreUserRepository extends JpaRepository<StoreUser, UUID> {
     Optional<StoreUser> findByNormalizedUserName(String normalizedUserName);
     boolean existsByCpf(String cpf);
 
+    @Query("SELECT u.securityStamp FROM StoreUser u WHERE u.id = :id")
+    Optional<String> findSecurityStampById(@Param("id") UUID id);
+
     @Query(value = """
             SELECT u.* FROM "AspNetUsers" u
             INNER JOIN "AspNetUserRoles" ur ON ur."UserId" = u."Id"

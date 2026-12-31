@@ -4,7 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.brasil57.infrastructure.messaging.PaymentNotificationQueue;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.RedisPassword;
@@ -40,6 +47,35 @@ class InfrastructureServicesIntegrationTest {
                 queue.processNext(received::set);
             }
             assertEquals(id, received.get());
+        }
+    }
+
+    @Test
+    void rabbitMqReusesPooledChannelsAcrossConcurrentPublishes() throws Exception {
+        try (PaymentNotificationQueue queue = new PaymentNotificationQueue(
+                RABBITMQ.getHost(), "test-rabbit-pass", RABBITMQ.getAmqpPort());
+             ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            int count = 20;
+            Set<UUID> sent = new HashSet<>();
+            List<CompletableFuture<Void>> futures = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                UUID id = UUID.randomUUID();
+                sent.add(id);
+                futures.add(CompletableFuture.runAsync(() -> {
+                    try {
+                        queue.publish(id);
+                    } catch (Exception ex) {
+                        throw new RuntimeException(ex);
+                    }
+                }, pool));
+            }
+            CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
+
+            Set<UUID> received = new HashSet<>();
+            for (int i = 0; i < 40 && received.size() < count; i++) {
+                queue.processNext(received::add);
+            }
+            assertEquals(sent, received);
         }
     }
 

@@ -43,6 +43,9 @@ public class WorkerRabbitConfig {
         SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
         factory.setConnectionFactory(connectionFactory);
         factory.setMissingQueuesFatal(false);
+        factory.setPrefetchCount(10);
+        factory.setConcurrentConsumers(1);
+        factory.setMaxConcurrentConsumers(4);
         return factory;
     }
 

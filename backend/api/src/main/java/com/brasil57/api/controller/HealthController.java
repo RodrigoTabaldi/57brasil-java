@@ -2,6 +2,7 @@ package com.brasil57.api.controller;
 
 import java.sql.Connection;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class HealthController {
     private final DataSource primaryDataSource;
     private final Flyway flyway;
+    private final AtomicBoolean migrationsUpToDate = new AtomicBoolean(false);
 
     public HealthController(@Qualifier("primaryDataSource") DataSource primaryDataSource, Flyway flyway) {
         this.primaryDataSource = primaryDataSource;
@@ -27,13 +29,17 @@ public class HealthController {
 
     @GetMapping("/health/ready")
     public ResponseEntity<?> ready() {
-        try (Connection conn = primaryDataSource.getConnection()) {
-            if (!conn.isValid(2)) {
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+        try {
+            try (Connection conn = primaryDataSource.getConnection()) {
+                if (!conn.isValid(2)) {
+                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+                }
             }
-            boolean hasPending = flyway.info().pending().length > 0;
-            if (hasPending) {
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+            if (!migrationsUpToDate.get()) {
+                if (flyway.info().pending().length > 0) {
+                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+                }
+                migrationsUpToDate.set(true);
             }
             return ResponseEntity.ok(Map.of("status", "ready"));
         } catch (Exception ex) {

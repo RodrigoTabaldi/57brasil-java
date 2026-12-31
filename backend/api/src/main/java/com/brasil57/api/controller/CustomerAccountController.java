@@ -356,6 +356,7 @@ public class CustomerAccountController {
         user.setAccessFailedCount(0);
         user.setLockoutEnd(null);
         userRepository.saveAndFlush(user);
+        sessionService.invalidateSecurityStamp(user.getId());
         return ResponseEntity.noContent().build();
     }
 

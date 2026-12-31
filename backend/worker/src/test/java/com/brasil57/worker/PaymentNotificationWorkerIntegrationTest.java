@@ -14,7 +14,6 @@ import com.brasil57.domain.OrderItem;
 import com.brasil57.domain.OrderStatus;
 import com.brasil57.domain.PaymentNotification;
 import com.brasil57.domain.Product;
-import com.brasil57.infrastructure.messaging.PaymentNotificationQueue;
 import com.brasil57.infrastructure.repository.BrandRepository;
 import com.brasil57.infrastructure.repository.CategoryRepository;
 import com.brasil57.infrastructure.repository.InventoryRepository;
@@ -105,7 +104,7 @@ class PaymentNotificationWorkerIntegrationTest {
         PaymentProvider fakeProvider = fakeProvider(new PaymentProvider.PaymentResult(
                 paymentId, UUID.randomUUID().toString(), new BigDecimal("15"), "BRL", "pending"));
         PaymentNotificationWorker worker = new PaymentNotificationWorker(
-                jdbcTemplate, fakeProvider, orderReservationService, new PaymentNotificationQueue(null, null));
+                jdbcTemplate, fakeProvider, orderReservationService);
 
         worker.processBatch(notif.getId());
 
@@ -154,7 +153,7 @@ class PaymentNotificationWorkerIntegrationTest {
         PaymentProvider fakeProvider = fakeProvider(new PaymentProvider.PaymentResult(
                 paymentId, order.getId().toString(), new BigDecimal("15"), "BRL", "approved"));
         PaymentNotificationWorker worker = new PaymentNotificationWorker(
-                jdbcTemplate, fakeProvider, orderReservationService, new PaymentNotificationQueue(null, null));
+                jdbcTemplate, fakeProvider, orderReservationService);
 
         worker.processBatch(notif.getId());
 

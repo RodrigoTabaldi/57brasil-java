@@ -46,6 +46,7 @@ public class UserSessionService {
     private final StoreUserTokenRepository userTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final SecurityContextRepository securityContextRepository;
+    private final SecurityStampCache securityStampCache;
     private final byte[] tokenSecret;
 
     public UserSessionService(
@@ -54,12 +55,14 @@ public class UserSessionService {
             StoreUserTokenRepository userTokenRepository,
             PasswordEncoder passwordEncoder,
             SecurityContextRepository securityContextRepository,
+            SecurityStampCache securityStampCache,
             @Value("${brasil57.security.token-secret:brasil57-default-dev-token-secret}") String tokenSecret) {
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
         this.userTokenRepository = userTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.securityContextRepository = securityContextRepository;
+        this.securityStampCache = securityStampCache;
         this.tokenSecret = tokenSecret.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -94,14 +97,23 @@ public class UserSessionService {
         context.setAuthentication(auth);
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, request, response);
+        securityStampCache.put(user.getId(), user.getSecurityStamp());
     }
 
     public void signOut(HttpServletRequest request, HttpServletResponse response) {
+        UUID userId = currentUserId();
+        if (userId != null) {
+            securityStampCache.invalidate(userId);
+        }
         SecurityContextHolder.clearContext();
         HttpSession session = request.getSession(false);
         if (session != null) {
             session.invalidate();
         }
+    }
+
+    public void invalidateSecurityStamp(UUID userId) {
+        securityStampCache.invalidate(userId);
     }
 
     @Transactional

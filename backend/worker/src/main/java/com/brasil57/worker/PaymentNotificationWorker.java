@@ -1,7 +1,6 @@
 package com.brasil57.worker;
 
 import com.brasil57.application.PaymentProvider;
-import com.brasil57.infrastructure.messaging.PaymentNotificationQueue;
 import com.brasil57.infrastructure.service.OrderReservationService;
 import com.brasil57.infrastructure.service.OrderReservationService.ConfirmPaymentOutcome;
 import java.time.OffsetDateTime;
@@ -26,35 +25,22 @@ public class PaymentNotificationWorker {
     private final JdbcTemplate jdbcTemplate;
     private final PaymentProvider paymentProvider;
     private final OrderReservationService orderReservationService;
-    private final PaymentNotificationQueue queue;
 
     public PaymentNotificationWorker(
             JdbcTemplate jdbcTemplate,
             PaymentProvider paymentProvider,
-            OrderReservationService orderReservationService,
-            PaymentNotificationQueue queue) {
+            OrderReservationService orderReservationService) {
         this.jdbcTemplate = jdbcTemplate;
         this.paymentProvider = paymentProvider;
         this.orderReservationService = orderReservationService;
-        this.queue = queue;
     }
 
     @Scheduled(fixedDelay = 2000)
     public void tick() {
-        boolean handledFromQueue = false;
         try {
-            if (queue.isEnabled()) {
-                handledFromQueue = queue.processNext(id -> processBatch(id));
-            }
+            processBatch(null);
         } catch (Exception ex) {
-            log.warn("Fila indisponível; processando inbox pelo PostgreSQL: {}", ex.getMessage());
-        }
-        if (!handledFromQueue) {
-            try {
-                processBatch(null);
-            } catch (Exception ex) {
-                log.error("Falha ao consultar notificações de pagamento.", ex);
-            }
+            log.error("Falha ao consultar notificações de pagamento.", ex);
         }
     }
 

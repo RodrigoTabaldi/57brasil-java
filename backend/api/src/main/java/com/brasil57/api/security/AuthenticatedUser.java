@@ -3,6 +3,8 @@ package com.brasil57.api.security;
 import java.io.Serial;
 import java.io.Serializable;
 import java.security.Principal;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,6 +18,10 @@ public record AuthenticatedUser(
 ) implements Principal, Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+
+    public AuthenticatedUser {
+        roles = roles == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(roles));
+    }
 
     @Override
     public String getName() {

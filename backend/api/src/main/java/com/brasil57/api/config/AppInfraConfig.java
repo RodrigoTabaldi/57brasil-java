@@ -1,9 +1,17 @@
 package com.brasil57.api.config;
 
 import com.brasil57.api.security.AdminOwner;
+import com.brasil57.api.security.AuthenticatedUser;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import io.lettuce.core.ClientOptions;
 import io.lettuce.core.SocketOptions;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -22,8 +30,10 @@ import org.springframework.data.redis.connection.lettuce.LettuceClientConfigurat
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.serializer.JdkSerializationRedisSerializer;
+import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
+import org.springframework.security.jackson2.SecurityJackson2Modules;
 import org.springframework.session.MapSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
@@ -78,6 +88,21 @@ public class AppInfraConfig {
         return new StringRedisTemplate(connectionFactory);
     }
 
+    @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private interface AuthenticatedUserMixin {
+        @JsonTypeInfo(use = JsonTypeInfo.Id.NONE)
+        @JsonDeserialize(as = ArrayList.class)
+        List<String> roles();
+    }
+
+    public static RedisSerializer<Object> sessionRedisSerializer() {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModules(SecurityJackson2Modules.getModules(AppInfraConfig.class.getClassLoader()));
+        mapper.addMixIn(AuthenticatedUser.class, AuthenticatedUserMixin.class);
+        return new GenericJackson2JsonRedisSerializer(mapper);
+    }
+
     @Bean
     @ConditionalOnExpression("!'${brasil57.redis.host:}'.isBlank()")
     public SessionRepository<?> redisSessionRepository(RedisConnectionFactory connectionFactory) {
@@ -85,9 +110,9 @@ public class AppInfraConfig {
         template.setConnectionFactory(connectionFactory);
         template.setKeySerializer(new StringRedisSerializer());
         template.setHashKeySerializer(new StringRedisSerializer());
-        JdkSerializationRedisSerializer jdkSerializer = new JdkSerializationRedisSerializer();
-        template.setValueSerializer(jdkSerializer);
-        template.setHashValueSerializer(jdkSerializer);
+        RedisSerializer<Object> jsonSerializer = sessionRedisSerializer();
+        template.setValueSerializer(jsonSerializer);
+        template.setHashValueSerializer(jsonSerializer);
         template.afterPropertiesSet();
 
         RedisSessionRepository repo = new RedisSessionRepository(template);

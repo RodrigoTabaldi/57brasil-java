@@ -30,6 +30,8 @@
     depends_on:
       - api-1
       - api-2
+    mem_limit: ${STOREFRONT_MEM_LIMIT:-1g}
+    cpus: ${STOREFRONT_CPUS:-2.0}
     stop_grace_period: 30s
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/robots.txt').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
@@ -75,8 +77,8 @@
     depends_on:
       migrate:
         condition: service_completed_successfully
-    mem_limit: 512m
-    cpus: 1.0
+    mem_limit: ${API_MEM_LIMIT:-1g}
+    cpus: ${API_CPUS:-2.0}
     stop_grace_period: 30s
   api-2:
     <<: *api

@@ -70,9 +70,9 @@ public final class CatalogQueryHelper {
                      AND (
                         p."Name" ILIKE ? ESCAPE '\\'
                         OR p."Sku" ILIKE ? ESCAPE '\\'
-                        OR (p."ManufacturerCode" IS NOT NULL AND p."ManufacturerCode" ILIKE ? ESCAPE '\\')
-                        OR (p."ShortDescription" IS NOT NULL AND p."ShortDescription" ILIKE ? ESCAPE '\\')
-                        OR (p."Description" IS NOT NULL AND p."Description" ILIKE ? ESCAPE '\\')
+                        OR p."ManufacturerCode" ILIKE ? ESCAPE '\\'
+                        OR p."ShortDescription" ILIKE ? ESCAPE '\\'
+                        OR p."Description" ILIKE ? ESCAPE '\\'
                         OR b."Name" ILIKE ? ESCAPE '\\'
                         OR c."Name" ILIKE ? ESCAPE '\\'
                     )
@@ -80,7 +80,7 @@ public final class CatalogQueryHelper {
             for (int i = 0; i < 7; i++) params.add(pattern);
         }
         if (category != null && !category.isBlank()) {
-            where.append(" AND (c.\"Slug\" = ? OR (pc.\"Slug\" IS NOT NULL AND pc.\"Slug\" = ?))");
+            where.append(" AND (c.\"Slug\" = ? OR pc.\"Slug\" = ?)");
             params.add(category);
             params.add(category);
         }

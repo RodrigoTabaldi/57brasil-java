@@ -14,7 +14,7 @@ while IFS='=' read -r key value || [[ -n "$key" ]]; do
   [[ "$key" =~ ^[A-Z][A-Z0-9_]*$ ]] || continue
   settings["$key"]="$value"
 done < "$env_file"
-for name in SITE_DOMAIN ACME_EMAIL PUBLIC_SITE_URL POSTGRES_PASSWORD POSTGRES_REPLICATION_PASSWORD REDIS_PASSWORD RABBITMQ_PASSWORD; do
+for name in SITE_DOMAIN ACME_EMAIL PUBLIC_SITE_URL INTERNAL_API_TOKEN POSTGRES_PASSWORD POSTGRES_REPLICATION_PASSWORD REDIS_PASSWORD RABBITMQ_PASSWORD; do
   value="${settings[$name]:-}"
   if [[ -z "$value" || "$value" == replace-with-* || "$value" == *exemplo.com.br* ]]; then
     echo "Configure $name em $env_file antes da implantacao." >&2

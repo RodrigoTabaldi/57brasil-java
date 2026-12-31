@@ -3,6 +3,13 @@ name: Verify
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      run_deploy:
+        description: "Executar deploy na VPS apos verificacao"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,7 +56,9 @@ jobs:
       - run: docker build -f apps/storefront/Dockerfile -t brasil57-storefront:ci apps/storefront
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_VPS_DEPLOY == 'true')
+      || (github.event_name == 'workflow_dispatch' && inputs.run_deploy == true)
     needs: [backend, storefront, docker]
     runs-on: ubuntu-latest
     concurrency:
@@ -57,15 +66,30 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Deploy verified commit
+        shell: bash
         env:
+          DEPLOY_HOST: ${{ secrets.VPS_HOST }}
+          DEPLOY_USER: ${{ vars.VPS_USER || 'root' }}
+          DEPLOY_PORT: ${{ vars.VPS_PORT || '22' }}
           DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
           DEPLOY_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
           DEPLOY_SHA: ${{ github.sha }}
         run: |
-          set -eu
-          test -n "$DEPLOY_KEY" && test -n "$DEPLOY_HOST_KEY"
+          set -euo pipefail
+          for var in DEPLOY_HOST DEPLOY_KEY DEPLOY_HOST_KEY; do
+            if [[ -z "${!var:-}" ]]; then
+              echo "Secret obrigatorio ausente para deploy na VPS: $var (configure VPS_HOST, VPS_DEPLOY_KEY e VPS_HOST_KEY em Settings -> Secrets and variables -> Actions)." >&2
+              exit 1
+            fi
+          done
           install -d -m 700 ~/.ssh
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
           printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "${{ vars.VPS_USER || 'root' }}@${{ secrets.VPS_HOST || '89.117.145.23' }}" "$DEPLOY_SHA"
+          ssh -i ~/.ssh/deploy_key \
+            -p "$DEPLOY_PORT" \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" "$DEPLOY_SHA"

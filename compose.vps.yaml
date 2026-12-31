@@ -44,15 +44,16 @@ services:
       retries: 3
       start_period: 15s
   storefront: &storefront
-    build: ./apps/storefront
+    build: &storefront-build ./apps/storefront
     environment:
       API_INTERNAL_URL: http://proxy:8080
     depends_on:
       - api-1
       - api-2
     restart: unless-stopped
-    mem_limit: 512m
-    cpus: 1.0
+    mem_limit: ${STOREFRONT_MEM_LIMIT:-768m}
+    cpus: ${STOREFRONT_CPUS:-1.5}
+    stop_grace_period: 30s
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/robots.txt').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
       interval: 15s
@@ -61,6 +62,7 @@ services:
       start_period: 30s
   storefront-2:
     <<: *storefront
+    build: *storefront-build
   api-1: &api
     build: *api-build
     environment:

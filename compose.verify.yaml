@@ -12,6 +12,9 @@ services:
   storefront:
     image: 57brasil-storefront:latest
     build: !reset null
+  storefront-2:
+    image: 57brasil-storefront:latest
+    build: !reset null
   migrate:
     image: brasil57-api:validation
     build: !reset null

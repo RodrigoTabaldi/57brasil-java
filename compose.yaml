@@ -20,12 +20,26 @@
       - ./infrastructure/caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
     depends_on:
       - storefront
+      - storefront-2
       - api-1
       - api-2
-  storefront:
-    build: ./apps/storefront
+  storefront: &storefront
+    build: &storefront-build ./apps/storefront
     environment:
       API_INTERNAL_URL: http://proxy
+    depends_on:
+      - api-1
+      - api-2
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/robots.txt').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+  storefront-2:
+    <<: *storefront
+    build: *storefront-build
   api-1: &api
     build: &api-build
       context: ./backend

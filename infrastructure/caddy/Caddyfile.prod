@@ -1,5 +1,8 @@
 {
   email {$ACME_EMAIL}
+  servers {
+    trusted_proxies static private_ranges
+  }
 }
 (api_upstreams) {
     lb_policy round_robin
@@ -32,8 +35,17 @@
     Permissions-Policy "camera=(), microphone=(), geolocation=()"
     -Server
   }
-  @privateApi path /api/v1/account/* /api/v1/admin/* /api/v1/cart*
+  @privateApi path /api/v1/account/* /api/v1/admin/* /api/v1/cart* /api/v1/orders* /api/v1/products/* /api/v1/*/purchase-requests
   header @privateApi Cache-Control "no-store"
+  @publicCatalogGet {
+    method GET
+    path /api/v1/catalog-items* /api/v1/categories /api/v1/brands /api/v1/part-types* /api/v1/vehicles*
+  }
+  header @publicCatalogGet Cache-Control "public, max-age=15, s-maxage=60, stale-while-revalidate=300"
+  @immutableStatic path /_next/static/*
+  header @immutableStatic Cache-Control "public, max-age=31536000, immutable"
+  @publicMedia path *.png *.jpg *.jpeg *.webp *.svg *.ico *.woff2 /demo-products/* /demo-parts/*
+  header @publicMedia Cache-Control "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800"
   @accountPage path /conta /conta/*
   header @accountPage {
     Cache-Control "no-store"

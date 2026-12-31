@@ -78,7 +78,7 @@ button,input,select,textarea{font-size:inherit}
 .store-hero h1{font-weight:700;letter-spacing:-.05em}
 .journey-heading h2,.store-section-head h2{font-weight:700;letter-spacing:-.04em}
 .product-card h3,.demo-piece-content strong,.journey-card strong,.store-group strong{font-weight:700;letter-spacing:-.025em}
-@media(max-width:650px){html{font-size:15px}}
+/* Base mobile font-size is defined in responsive.css (16px). */
 
 /* Brand-style display type; body copy stays upright for readability. */
 h1,h2,h3,.journey-card strong,.store-group strong,.demo-piece-content strong{font-style:italic;font-weight:800;letter-spacing:-.05em}
